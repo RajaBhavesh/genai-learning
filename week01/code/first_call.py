@@ -1,7 +1,7 @@
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 
-load_dotenv()  # .env se GOOGLE_API_KEY padhta hai
+load_dotenv()  # load GOOGLE_API_KEY from .env file
 
 llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash")
 
