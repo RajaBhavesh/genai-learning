@@ -326,3 +326,43 @@ Work with Legal and Security teams to meet regulations. Before launch, have plan
 - **Low temperature for factual tasks** to reduce random, made-up details.
 - **Open-weight models (Ollama) keep data on the laptop**, which is the safer choice for anything sensitive in real projects.
 
+---
+
+## 6. Hands-on: Temperature Experiment
+
+Code: [`code/temperature_test.py`](code/temperature_test.py)
+
+### Goal
+Check in practice how the **temperature** setting (Lesson 01) changes the output of an LLM.
+
+### Setup
+| Item | Value |
+|---|---|
+| Model | `gemini-3.5-flash` (Gemini API, free tier) |
+| Library | LangChain 1.x + `langchain-google-genai` |
+| Prompt | *"Suggest one creative name for a coffee shop. Reply with the name only."* |
+| Temperatures tested | 0 and 1 |
+| Runs | 5 per temperature (same prompt every time) |
+
+### Results
+| Run | Temperature 0 | Temperature 1 |
+|---|---|---|
+| 1 | The Roasted Quill | Roast & Reverie |
+| 2 | Velvet Steam | Solace & Steam |
+| 3 | Fable & Foam | Roast & Reverie |
+| 4 | Fable & Foam | The Grounded Alchemist |
+| 5 | The Velveteen Bean | Paper & Pour |
+| **Unique answers** | **4 of 5** | **4 of 5** |
+
+An earlier 3-run trial at temperature 0 gave the same name in 2 of 3 runs.
+
+### Finding
+- The expected result was "temperature 0 → the same answer every time". This did **not** happen: temperature 0 still gave 4 different names out of 5.
+- In this test, temperature 0 was at most slightly more stable than temperature 1, and in the 5-run test both had the same number of unique answers.
+- Reason: Gemini 3.x models "think" internally before answering, and this reasoning step adds its own variation. Google recommends keeping temperature at the default 1.0 for these models.
+- So the rule "low temperature = predictable output" is true for older, non-thinking models, but it is **not reliable** for newer reasoning models such as Gemini 3.x.
+
+### Takeaway
+- Temperature is a hint, not a guarantee. It must always be tested on the actual model in use.
+- For consistent output with modern models, better levers are: a clear prompt, a fixed output format (e.g. JSON, Week 2), and examples in the prompt (few-shot).
+- Applications must never assume that the same input will always give the same output.
