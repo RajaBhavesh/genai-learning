@@ -1,0 +1,20 @@
+# Core
+langchain
+langchain-core
+python-dotenv
+
+# Gemini (free tier, cloud)
+langchain-google-genai
+
+# Hugging Face models running locally (free, needs disk space + RAM)
+langchain-huggingface
+transformers
+torch
+sentence-transformers
+
+# Ollama (free, local)
+langchain-ollama
+
+# Math utilities for similarity
+numpy
+scikit-learn
