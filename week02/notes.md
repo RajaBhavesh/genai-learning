@@ -2,6 +2,8 @@
 
 Sources covered:
 - CampusX Part A (GenAI using LangChain) – Video 2: LangChain Components
+- CampusX Part A – Video 4: Prompts
+- CampusX Part A – Video 5: Structured Output
 
 Note: The course videos use LangChain 0.3 and OpenAI. The code in this repo uses LangChain 1.x and Gemini (`gemini-3.5-flash`, free tier) through `langchain-google-genai`.
 
@@ -305,3 +307,166 @@ In LangChain 1.x, agents are created with `create_agent()` (built on LangGraph).
 | Memory | Keeping conversation context | 3, 7 |
 | Indexes | Loader, splitter, vector store, retriever | 4–5 |
 | Agents | LLM + reasoning + tools | 6–8 |
+
+
+---
+
+## 3. CampusX Video 4 – Prompts
+
+Code: [`code/prompts/`](code/prompts/)
+
+### What is a prompt?
+A prompt is the input instruction or query given to a model to guide its output. Prompts can be **text-based** or **multimodal** (image, sound, video). This section covers text prompts.
+
+### Static vs dynamic prompts
+| | Static prompt | Dynamic prompt |
+|---|---|---|
+| How it is written | Fixed text | Template with placeholders such as `{paper_input}` |
+| Who controls the text | The user types everything, or it is fixed in the code | The developer writes the prompt, the user only fills in values |
+| Result | Quality depends on what the user types | Same good structure every time |
+
+> Example: a Research Tool that summarizes papers. With a free text box, one user may write "summarize attention paper" and another a full paragraph, so results differ a lot. With dropdowns for paper, style and length, the values are placed into one well-written template.
+
+### `PromptTemplate`
+```python
+template = PromptTemplate.from_template("Greet {name} in 5 languages")
+prompt = template.invoke({"name": "Raja"})
+```
+
+Why use it instead of an f-string?
+1. **Validation** – a missing value raises a clear error before the model is called.
+2. **Reusable** – the template can be saved to a JSON file and loaded in other scripts.
+3. **LangChain ecosystem** – it connects directly to a model: `chain = template | model`.
+
+An f-string is filled immediately, on the line where it is written. A template stays empty until `invoke()` is called.
+
+### Messages and chat history
+The chatbot was improved in three steps:
+
+| Version | Problem |
+|---|---|
+| 1. Send only the latest message | No memory. After "Which is greater, 2 or 0?", the message "multiply the bigger number by 10" fails, because the model never sees the first question |
+| 2. Send a list of all messages as plain text | It answers 20, but nothing shows who said what |
+| 3. Send a list of labelled messages | Works, and the roles are clear |
+
+| Message type | Meaning |
+|---|---|
+| `SystemMessage` | Role and rules for the model |
+| `HumanMessage` | What the user says |
+| `AIMessage` | What the model answers |
+
+The model itself still remembers nothing. The complete list is sent again with every call, so long chats use more tokens.
+
+### `ChatPromptTemplate`
+| Input to `invoke()` | Static | Dynamic |
+|---|---|---|
+| Single message | Plain string | `PromptTemplate` |
+| List of messages | `SystemMessage`, `HumanMessage`, `AIMessage` | `ChatPromptTemplate` |
+
+```python
+chat_template = ChatPromptTemplate([
+    ("system", "You are a helpful {domain} expert"),
+    ("human", "Explain in simple terms, what is {topic}"),
+])
+```
+
+Common mistake: `SystemMessage(content="... {domain} ...")` inside the template is **not** filled, and no error appears. Placeholders need the `(role, text)` tuple form.
+
+### `MessagesPlaceholder`
+A special placeholder inside `ChatPromptTemplate` that inserts a whole list of messages at runtime, usually the old chat history.
+
+> Example: a customer asks for a refund today and returns tomorrow with "Where is my refund?". The old chat is loaded from storage and inserted between the system message and the new question, so the model knows which order is meant.
+
+### Changes from the video (LangChain 0.3 → 1.x)
+- `template.save()` and `load_prompt()` are deprecated → `dumps()` and `loads()`.
+- The video reads the history from a text file as plain strings. LangChain turns every plain string into a `HumanMessage`, so the AI reply gets the wrong role. The history is stored here as JSON with a role for each message.
+- `gemini-3.5-flash-lite` ignores `temperature` ([Gemini docs](https://ai.google.dev/gemini-api/docs/generate-content/whats-new-gemini-3.6)), so the temperature script uses `gemini-3.5-flash`.
+
+---
+
+## 4. CampusX Video 5 – Structured Output
+
+Code: [`code/structured_output/`](code/structured_output/)
+
+### What is structured output?
+Structured output means the model answers in a **fixed data format** (for example JSON) instead of free text. Free text is fine for humans. Databases, APIs and other programs need a fixed structure.
+
+> Example: "Create a one-day itinerary for Paris."
+> - Free text: "Morning: visit the Eiffel Tower. Afternoon: walk through the Louvre..."
+> - Structured: `[{"time": "Morning", "activity": "Visit the Eiffel Tower"}, ...]`
+
+### Why is it needed?
+| Use case | Example |
+|---|---|
+| Data extraction | A job portal reads a resume and saves name, marks and college in a database |
+| API building | Product reviews become `topics`, `pros`, `cons` and `sentiment`, served through an API |
+| Agents | A calculator tool needs clean numbers, not a sentence |
+
+### Two ways to get it
+| Model | Method |
+|---|---|
+| Supports structured output (Gemini, GPT, Claude) | `with_structured_output()` – this video |
+| Does not support it | Output parsers – Video 6 |
+
+```python
+structured_model = model.with_structured_output(Review)   # attach the schema first
+result = structured_model.invoke(review_text)             # then call as usual
+```
+
+Behind the scenes, LangChain converts the class into a JSON Schema and sends it to the model with the request. Field names, types and descriptions all guide the model, so clear descriptions matter.
+
+### Schema option 1: TypedDict
+Describes the keys and value types of a dictionary. It is only a hint for the editor. `age: int` still accepts `"25"` without an error.
+
+| Feature | Purpose |
+|---|---|
+| `Annotated` | Adds a description for the model |
+| `Literal["positive", "negative", "neutral"]` | Limits the answer to fixed values |
+| `Optional[...]` | The information may be missing |
+
+```python
+summary: Annotated[str, ..., "A brief summary of the review"]   # type, default, description
+```
+
+Fix compared to the video: with `Annotated[str, "description"]`, LangChain takes the text as the **default value**. The description is lost and the field becomes optional. The description must be the third item. `...` means required, and `None` makes the field optional.
+
+### Schema option 2: Pydantic
+A library that **checks** the data when the program runs.
+
+| Feature | Example |
+|---|---|
+| Default value | `name: str = "Unknown"` |
+| Optional field | `age: Optional[int] = None` |
+| Coercion (automatic conversion) | `"32"` becomes `32` |
+| Built-in validation | `EmailStr` rejects `"abc"` |
+| `Field()` | Limits (`gt=0, lt=10`), regex `pattern`, `description` |
+| Conversion | `model_dump()` gives a dictionary, `model_dump_json()` gives a JSON string |
+
+The result is an object, so fields are read with a dot: `result.sentiment`.
+
+### Schema option 3: JSON Schema
+A standard format written as JSON. The same schema file works in Python, JavaScript, Java and other languages.
+
+### Which one to use
+| Feature | TypedDict | Pydantic | JSON Schema |
+|---|---|---|---|
+| Structure sent to the model | Yes | Yes | Yes |
+| Result type | dict | object | dict |
+| Values checked after the answer | No | **Yes** | No (see note) |
+| Default values filled in | No | **Yes** | No |
+| Automatic conversion | No | **Yes** | No |
+| Works across languages | No | No | **Yes** |
+
+Default choice in Python: **Pydantic**.
+
+Note: the video marks JSON Schema as "validated". In LangChain, `with_structured_output()` does not check the values when the schema is a dictionary. In a test, a wrong value (`"mixed"` for sentiment) passed through TypedDict and JSON Schema, and only Pydantic stopped it.
+
+### Two useful options
+- **`method`** – `"json_schema"` uses the model's own JSON feature and is the default for Gemini. `"function_calling"` sends the schema as a tool, which is the idea behind agents. The older `"json_mode"` name is deprecated for Gemini.
+- **`include_raw=True`** – returns `raw`, `parsed` and `parsing_error`, so a wrong answer does not stop the program.
+
+### Correct format is not correct content
+A small local model (`qwen2.5:0.5b` in Ollama) returned perfect JSON for the phone review, but wrote "Samsung Galaxy S24 Ultra" as the reviewer's name. The schema controls the shape of the answer, not the truth. Important values still need checking.
+
+### Link to the week 2 task
+`prompt_library.py` needs JSON output. The Pydantic class from `4_with_pydantic.py` is the part to reuse: the same class also works with the output parsers of Video 6.
