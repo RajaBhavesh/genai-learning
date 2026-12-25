@@ -2,8 +2,12 @@
 
 Sources covered:
 - CampusX Part A (GenAI using LangChain) – Video 2: LangChain Components
+- CampusX Part A – Video 3: Models
 - CampusX Part A – Video 4: Prompts
 - CampusX Part A – Video 5: Structured Output
+- CampusX Part A – Video 6: Output Parsers
+- Microsoft GenAI for Beginners – Lesson 04: Prompt Engineering Fundamentals
+- Microsoft GenAI for Beginners – Lesson 05: Advanced Prompts
 
 Note: The course videos use LangChain 0.3 and OpenAI. The code in this repo uses LangChain 1.x and Gemini (`gemini-3.5-flash`, free tier) through `langchain-google-genai`.
 
@@ -311,6 +315,109 @@ In LangChain 1.x, agents are created with `create_agent()` (built on LangGraph).
 
 ---
 
+## 2. CampusX Video 3 – Models
+
+Code: [`code/models/`](code/models/)
+
+### What is the Models component?
+Models is the part of LangChain that talks to AI models. Every provider (Google, OpenAI, Anthropic, Ollama) has its own API, and LangChain gives all of them the same methods, such as `invoke()`.
+
+| Type | Input → Output | Used for |
+|---|---|---|
+| Language models | Text → text | Chatbots, summaries, Q&A |
+| Embedding models | Text → list of numbers (vector) | Semantic search, RAG |
+
+### Two kinds of language models
+| | LLM (older style) | Chat model |
+|---|---|---|
+| Input | One plain string | A string or a list of messages |
+| Output | Plain string | `AIMessage` object with text and token usage |
+| Knows roles (system, human, AI) | No | Yes |
+| Class for Gemini | `GoogleGenerativeAI` | `ChatGoogleGenerativeAI` |
+| Use in new code | No, legacy | **Yes** |
+
+```python
+model = ChatGoogleGenerativeAI(model="gemini-3.5-flash")
+result = model.invoke("Write a 5 line poem on cricket")
+print(result.text)             # the answer
+print(result.usage_metadata)   # token counts
+```
+
+### Important settings
+| Setting | Meaning |
+|---|---|
+| `temperature` | Lower = more focused, higher = more varied. `gemini-3.5-flash-lite` ignores it |
+| Maximum output tokens | Upper limit for the length of the answer |
+
+The second setting has a different name for each provider:
+
+| Provider | Name |
+|---|---|
+| Gemini | `max_output_tokens` |
+| Ollama | `num_predict` |
+| Hugging Face (local) | `max_new_tokens` |
+
+Gemini 3.5 Flash also uses tokens for its internal thinking. With a very small limit, such as 10, the answer can be empty.
+
+### Closed and open models
+| | Closed model (Gemini, GPT, Claude) | Open model (Qwen, Llama) |
+|---|---|---|
+| Where it runs | On the provider's servers | Can run on the laptop |
+| How it is used | API key and internet | Download once, then works offline |
+| Cost | Free tier or paid | Free, but uses the laptop's memory and processor |
+| Data | Sent to the provider | Stays on the laptop |
+| Answer quality | Usually higher | Small models are clearly weaker |
+
+Two ways to run an open model locally:
+
+| Way | How it works | Class |
+|---|---|---|
+| Hugging Face `transformers` | Python downloads and loads the model | `HuggingFacePipeline` + `ChatHuggingFace` |
+| Ollama | A separate app downloads and runs the model | `ChatOllama` |
+
+Ollama is the simpler option.
+
+### Embedding models
+An embedding model turns a text into a vector. Texts with similar meaning get similar vectors.
+
+| Method | Input | Output |
+|---|---|---|
+| `embed_query(text)` | One text | One vector |
+| `embed_documents(list)` | Many texts | One vector for each text |
+
+| Model | Where it runs | Vector length |
+|---|---|---|
+| `gemini-embedding-001` | Gemini API | Set with `output_dimensionality` (32 and 300 in the scripts) |
+| `all-MiniLM-L6-v2` | Laptop | Always 384 |
+
+### Mini semantic search (`4_document_similarity.py`)
+The script has five sentences, one for each cricketer, and the query "tell me about bumrah".
+
+1. All five sentences are converted into vectors.
+2. The query is converted into a vector with the **same** model.
+3. Cosine similarity compares the query vector with each sentence vector. A higher score means a closer meaning.
+4. The sentence with the highest score is the result.
+
+The vectors are created again on every run. In Week 4 they are saved in a vector store. The same search is the first half of RAG (Weeks 4–5).
+
+### Changes from the video (LangChain 0.3 → 1.x)
+| Video | This repo | Reason |
+|---|---|---|
+| OpenAI and Anthropic models | Gemini and Ollama | Free to use |
+| Hugging Face API | Hugging Face model on the laptop | The API returned `402 Payment Required` |
+| TinyLlama | `Qwen/Qwen2.5-0.5B-Instruct` | Newer and smaller |
+| `result.content` | `result.text` | `content` can be a list of parts in 1.x |
+
+### Errors seen while running the scripts
+| Error | Meaning | Fix |
+|---|---|---|
+| `404` model not found | Old model name | Run `0_check_setup.py` and pick a name from the list |
+| `503` | Model is busy | Wait, or use `gemini-3.5-flash-lite` |
+| Hugging Face download does not finish | Problem with its download method | Set `HF_HUB_DISABLE_XET=1` and run again |
+
+
+---
+
 ## 3. CampusX Video 4 – Prompts
 
 Code: [`code/prompts/`](code/prompts/)
@@ -381,6 +488,7 @@ A special placeholder inside `ChatPromptTemplate` that inserts a whole list of m
 - `template.save()` and `load_prompt()` are deprecated → `dumps()` and `loads()`.
 - The video reads the history from a text file as plain strings. LangChain turns every plain string into a `HumanMessage`, so the AI reply gets the wrong role. The history is stored here as JSON with a role for each message.
 - `gemini-3.5-flash-lite` ignores `temperature` ([Gemini docs](https://ai.google.dev/gemini-api/docs/generate-content/whats-new-gemini-3.6)), so the temperature script uses `gemini-3.5-flash`.
+
 
 ---
 
@@ -467,6 +575,11 @@ Note: the video marks JSON Schema as "validated". In LangChain, `with_structured
 
 ### Correct format is not correct content
 A small local model (`qwen2.5:0.5b` in Ollama) returned perfect JSON for the phone review, but wrote "Samsung Galaxy S24 Ultra" as the reviewer's name. The schema controls the shape of the answer, not the truth. Important values still need checking.
+
+### Link to the week 2 task
+`prompt_library.py` needs JSON output. The Pydantic class from `4_with_pydantic.py` is the part to reuse: the same class also works with the output parsers of Video 6.
+
+
 
 ---
 
@@ -570,6 +683,12 @@ A parser does not repair a wrong answer. It stops it, so wrong data does not rea
 - `StructuredOutputParser` moved to the separate package `langchain-classic`. The other three parsers are in `langchain_core.output_parsers`.
 - The Hugging Face API model is replaced by Gemini and a local Ollama model.
 - The video prompt has `/n` instead of `\n`, so the characters are sent as normal text.
+
+### Link to the week 2 task
+The task needs prompt templates connected to output-parser classes with JSON output. `5_pydantic_output_parser.py` already has this pattern (`template | model | parser`), so it is the base for `prompt_library.py`.
+
+
+---
 
 ## 6. Microsoft GenAI for Beginners – Lesson 04: Prompt Engineering Fundamentals
 
@@ -678,6 +797,7 @@ Extra information that influences the answer, but is not the main text. In the l
 | Evaluate newer models | A new model can be better, but also more expensive |
 
 Three habits: know the **domain**, know the **model**, and keep **testing and improving**.
+
 
 ---
 
@@ -825,4 +945,3 @@ Self-refine, least-to-most and maieutic prompting need several calls to the mode
 | Few-shot example with `{{"label": "Bug"}}` | Correct: the prompt shows `{"label": "Bug"}` |
 
 The lesson writes `{{budget}}` for its placeholders. In a LangChain template this must be `{budget}`.
-
