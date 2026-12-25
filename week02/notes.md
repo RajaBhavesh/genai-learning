@@ -571,5 +571,258 @@ A parser does not repair a wrong answer. It stops it, so wrong data does not rea
 - The Hugging Face API model is replaced by Gemini and a local Ollama model.
 - The video prompt has `/n` instead of `\n`, so the characters are sent as normal text.
 
+## 6. Microsoft GenAI for Beginners – Lesson 04: Prompt Engineering Fundamentals
+
+Source: [04-prompt-engineering-fundamentals](https://github.com/microsoft/generative-ai-for-beginners/tree/main/04-prompt-engineering-fundamentals)
+
+### What is prompt engineering?
+Prompt engineering is the process of **designing and improving** prompts to get consistent, good-quality answers for a given goal and model. It has two steps:
+
+1. **Design** the first prompt.
+2. **Refine** it: read the answer, change the prompt and try again.
+
+### Three concepts behind a prompt
+| Concept | Meaning |
+|---|---|
+| Tokenization | How the model **sees** the prompt: as small pieces called tokens |
+| Base LLM | How the model **processes** the prompt: it predicts the next token, again and again |
+| Instruction-tuned LLM | How the model understands a **task**: it is trained further on instructions and good answers |
+
+**Tokenization.** In the lesson, a text about Jupiter with 629 characters becomes 138 tokens in GPT-3. Most common words are one token, and a word such as "thousandth" is split into smaller parts. Different models split the same text differently.
+
+**With and without an instruction.** The lesson sends the same Jupiter text twice:
+
+| Sent to the model | Answer |
+|---|---|
+| Only the text | "Yes, that's correct. Jupiter is indeed the fifth planet..." and more facts that nobody asked for |
+| The text + system message "Summarize ... for a second-grade student ... 3-5 bullet points" | Five short bullet points in simple words |
+
+The text is the same. Only the instruction changed the result.
+
+### Why is prompt engineering needed?
+| Problem | Meaning |
+|---|---|
+| Answers vary | The same prompt can give a different answer each time (also seen in the Week 1 temperature experiment) |
+| Models fabricate | The model can write false information that sounds true |
+| Models differ | A prompt that works well on one model may work less well on another |
+
+### Fabrication: the Martian War example
+Prompt: *"Generate a lesson plan on the Martian War of 2076."*
+
+This war does not exist, and 2076 is in the future. Still, all three models in the lesson wrote a complete lesson plan. One of them explains that the war was "a conflict between Earth and Mars over resources and territory". A reader who does not know the topic could believe it.
+
+- The lesson uses the word **fabrication** instead of "hallucination", because a model is a machine and not a person.
+- Rules in the system message (metaprompting) and a lower temperature may reduce fabrication, but do not remove it.
+- Facts in an answer always need to be checked.
+
+### Types of prompts
+| Type | Example |
+|---|---|
+| Basic | "Oh say can you see" – only text, no instruction |
+| Complex | A list of messages: system, user, assistant, user. The model can use the earlier messages as context |
+| Instruction | "Write a description of the Civil War in 1 paragraph. Provide 3 bullet points with key dates..." |
+
+The Civil War prompt in the lesson shows that more detail gives more control:
+
+| Prompt | Result |
+|---|---|
+| Write a description of the Civil War | One simple paragraph |
+| + key dates, events and their significance | Paragraph and a list of dates |
+| + 1 paragraph, 3 bullets for dates, 3 bullets for people, as JSON | Exactly this structure, in JSON |
+
+### Primary content
+A prompt can be divided into two parts:
+
+- **Instruction** – what to do: "Summarize this in 2 short sentences"
+- **Primary content** – the text to work on: the paragraph about Jupiter
+
+Three ways to guide the model further:
+
+**1. Examples**
+
+| Type | Prompt | Answer |
+|---|---|---|
+| Zero-shot (no example) | "The Sun is Shining". Translate to Spanish | El Sol está brillando |
+| One-shot (one example) | "The Sun is Shining" => "El Sol está brillando"<br>"It's a Cold and Windy Day" => | Es un día frío y ventoso |
+| Few-shot (several examples) | The player ran the bases => Baseball<br>The player hit an ace => Tennis<br>The player hit a six => Cricket<br>The player made a slam-dunk => | Basketball |
+
+The last two prompts contain no instruction. The model finds the pattern from the examples.
+
+**2. Cues**
+
+A cue is the beginning of the answer, written at the end of the prompt.
+
+| End of the prompt | Form of the answer |
+|---|---|
+| Summarize this | Normal paragraph |
+| Summarize this. What we learned is that Jupiter | Continues the sentence: "is the fifth planet..." |
+| Summarize this. Top 3 facts we learned: | A numbered list with 3 facts |
+
+**3. Templates**
+
+A template is a prompt with placeholders that is stored and reused. A collection of templates is a **prompt library**. In LangChain this is `PromptTemplate` (section 3).
+
+### Supporting content
+Extra information that influences the answer, but is not the main text. In the lesson, the task is to summarize a course catalog, and the supporting content is a list of the 5 most important tags.
+
+### Best practices
+| Practice | How to do it |
+|---|---|
+| Be specific and clear | State the context, length, format and style |
+| Separate instruction and content | Use a delimiter such as `"""` or `###` |
+| Show examples | Start with zero-shot. If the result is not good enough, add examples |
+| Use cues | Write the first words of the answer |
+| Repeat if needed | Place the instruction before and after a long text |
+| Test the order | The order of information and examples can change the answer |
+| Give the model an "out" | "If the answer is not in the text, write 'Not found'." This reduces fabrication |
+| Evaluate newer models | A new model can be better, but also more expensive |
+
+Three habits: know the **domain**, know the **model**, and keep **testing and improving**.
+
+---
+
+## 7. Microsoft GenAI for Beginners – Lesson 05: Advanced Prompts
+
+Source: [05-advanced-prompts](https://github.com/microsoft/generative-ai-for-beginners/tree/main/05-advanced-prompts)
+
+The prompts and answers in this section come from the lesson. They were not run again on Gemini.
+
+### The limit of simple prompts
+Prompt: *"Generate 10 questions on geography."*
+
+The topic and the number of questions are given, but two things are missing:
+
+- **Which part of geography?** Countries, capitals or rivers?
+- **Which format?** Only questions, or also answers?
+
+The techniques below are not built-in features of a model. They were discovered by using models.
+
+### Overview of the techniques
+| Technique | What is done | Calls to the model |
+|---|---|---|
+| Zero-shot | Only the question is asked | 1 |
+| Few-shot | Solved examples are added to the prompt | 1 |
+| Chain-of-thought | A solved example **with its steps** is added | 1 |
+| Generated knowledge | Facts, for example company data, are added to the prompt | 1 |
+| Least-to-most | A big problem is divided into smaller ones, solved in order | Usually several |
+| Self-refine | The model improves its own answer after a critique | 2 or more |
+| Maieutic | The model explains each part of its answer, and parts that do not match are removed | Several |
+
+### 1. Zero-shot
+Prompt: *"What is Algebra?"* The model answers only from its training. This is enough for simple, common tasks.
+
+### 2. Few-shot
+The lesson gives the first lines of three Shakespeare sonnets and then asks for a sonnet about the moon. The answer follows the same style: *"Upon the sky, the moon doth softly gleam..."*
+
+Examples show the model the **format and style**, which is often easier than describing them.
+
+### 3. Chain-of-thought (CoT)
+Question: *"Alice has 5 apples, throws 3 apples, gives 2 to Bob and Bob gives one back, how many apples does Alice have?"*
+
+| Prompt | Answer in the lesson |
+|---|---|
+| Only the question | 5 (wrong) |
+| A similar solved example first, then the question | 1 (correct: 5 - 3 - 2 + 1) |
+
+The solved example:
+```
+Lisa has 7 apples, throws 1 apple, gives 4 apples to Bart and Bart gives one back:
+7 - 1 = 6
+6 - 4 = 2
+2 + 1 = 3
+```
+
+**Few-shot or chain-of-thought?** Both use examples. A few-shot example shows question → answer. A chain-of-thought example shows question → **steps** → answer.
+
+A shorter form has no example and only adds a line such as "Think step by step".
+
+Note for Gemini: current Gemini models already think internally before they answer, so writing out the steps is often not necessary ([Gemini docs](https://ai.google.dev/gemini-api/docs/prompting-strategies)). Steps in the answer are still useful when a person has to check how the result was reached.
+
+### 4. Generated knowledge
+Facts that the model does not have are placed in the prompt. The lesson uses an insurance company:
+
+```
+Insurance products (cost per month):
+- Car, cheap, 500 USD
+- Home, cheap, 600 USD
+- Life, cheap, 100 USD
+...
+Budget: $1000
+Requirements: Car, Home, and Life insurance
+```
+
+The model suggested all three, for 1,200 USD in total. This is **above the budget** of 1,000 USD. The prompt was then improved: each value got a label (`type: Car, cheap, cost: 500 USD`), and the line "restrict choice to types: Car, Home" was added. The new answer was one car insurance for 500 USD.
+
+Two lessons from this example:
+- Facts in the prompt are not enough. The rules must be clear too.
+- Calculations and limits, such as a budget, should be checked in code.
+
+RAG (Weeks 4–5) uses the same idea, but finds the facts automatically.
+
+### 5. Least-to-most
+A big problem is divided into smaller problems. They are solved in order, and each answer helps with the next one ([original paper](https://arxiv.org/abs/2205.10625)).
+
+The lesson asks *"How to perform data science in 5 steps?"* and gets: collect, clean, analyze, plot, present. This is only the first half, the dividing. In the second half, each step is asked separately.
+
+### 6. Self-refine
+1. The model gives a first answer.
+2. The model is asked for a critique: *"Suggest 3 improvements of the above code"*.
+3. The model writes an improved version.
+
+In the lesson, the first Flask code has a real error: `import flask` is used, but then `Flask(...)` is called. The critique finds it and corrects it to `from flask import Flask`.
+
+It helps to limit the request, for example "3 improvements" or "only security". Not every suggestion is useful, so the new version also needs checking.
+
+### 7. Maieutic prompting
+The model is asked to explain its own answer, one part at a time. In the lesson:
+
+1. "How can I create a crisis plan for a pandemic in 5 steps?" → the first step is "Identify the risks".
+2. "Explain the first step in more detail" → loss of life, loss of business, and others.
+3. "Which is the biggest risk and why?" → loss of life.
+4. "What are the two biggest risks?" → loss of life and loss of business.
+
+The answers match, so the trust in them is higher. A part that does not match is removed. Matching answers can still be wrong, so important facts need checking.
+
+**Self-refine or maieutic?** Self-refine asks for a **better** answer. Maieutic prompting asks for an **explanation**, to see if the answer is consistent.
+
+### Temperature
+Low temperature gives similar answers, and high temperature gives varied answers. In the lesson, two runs at 0.1 are almost the same, and two runs at 0.9 are very different.
+
+| Point | Lesson 05 | Gemini in this repo |
+|---|---|---|
+| Range | 0 to 1 | 0 to 2 |
+| Default | 0.7 | 1.0 |
+| Effect | Clear | Small in the Week 1 experiment with `gemini-3.5-flash`. `gemini-3.5-flash-lite` ignores the setting |
+
+For stable results with Gemini, a clear prompt, examples and a fixed output format are more useful than temperature.
+
+### Good practices
+- Give context: topic, domain, reader.
+- Limit the output: number of items or length.
+- Say **what** and **how**: "Create a Python Web API with routes products and customers, divide it into 3 files".
+- Use templates for data that changes.
+- Use correct spelling.
+
 ### Link to the week 2 task
-The task needs prompt templates connected to output-parser classes with JSON output. `5_pydantic_output_parser.py` already has this pattern (`template | model | parser`), so it is the base for `prompt_library.py`.
+`prompt_library.py` is a small collection of prompt templates with JSON output. From this lesson it uses:
+
+| Idea | Use in the task |
+|---|---|
+| Few-shot | A template with solved examples, built with `FewShotPromptTemplate` |
+| Chain-of-thought | A template with a solved example that shows its steps |
+| Templates | Placeholders such as `{input}` for the text that changes |
+| Fixed output format | `PydanticOutputParser` from section 5 |
+
+Self-refine, least-to-most and maieutic prompting need several calls to the model and are not part of this task.
+
+**Curly brackets in LangChain templates** (tested with `langchain-core` 1.9.6, no model needed):
+
+| Written in the template | Result |
+|---|---|
+| `{budget}` | Placeholder, filled with a value |
+| `{{budget}}` | Normal text `{budget}`, **not** filled and without an error |
+| Few-shot example with `{"label": "Bug"}` | `KeyError`, because LangChain reads it as a placeholder |
+| Few-shot example with `{{"label": "Bug"}}` | Correct: the prompt shows `{"label": "Bug"}` |
+
+The lesson writes `{{budget}}` for its placeholders. In a LangChain template this must be `{budget}`.
+
