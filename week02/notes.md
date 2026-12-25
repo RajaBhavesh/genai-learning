@@ -468,5 +468,108 @@ Note: the video marks JSON Schema as "validated". In LangChain, `with_structured
 ### Correct format is not correct content
 A small local model (`qwen2.5:0.5b` in Ollama) returned perfect JSON for the phone review, but wrote "Samsung Galaxy S24 Ultra" as the reviewer's name. The schema controls the shape of the answer, not the truth. Important values still need checking.
 
+---
+
+## 5. CampusX Video 6 – Output Parsers
+
+Code: [`code/output_parsers/`](code/output_parsers/)
+
+### What is an output parser?
+An output parser converts the raw answer of a model into a **useful format**: a plain string, a dictionary or a checked object.
+
+It works with both kinds of models:
+
+| Model | Why a parser is useful |
+|---|---|
+| Cannot give structured output (many small open-source models) | The parser is the way to get JSON |
+| Can give structured output (Gemini, GPT) | The parser still works, and keeps the chain simple |
+
+### How a JSON parser works
+1. `parser.get_format_instructions()` gives a text that describes the required format. This text is added to the prompt.
+2. The model answers with text.
+3. The parser reads the text and converts it. If that is not possible, it raises an `OutputParserException`.
+
+```python
+template = PromptTemplate(
+    template="Give me 5 facts about {topic}\n{format_instruction}",
+    input_variables=["topic"],
+    partial_variables={"format_instruction": parser.get_format_instructions()},
+)
+chain = template | model | parser
+```
+
+`partial_variables` are filled when the template is created. Only `topic` is given at `invoke()`.
+
+The format is only **requested** in the prompt. Nothing forces the model to follow it.
+
+### Parser 1: `StrOutputParser`
+Returns only the text of the answer, without metadata such as token counts.
+
+> Example: topic → detailed report → 5-line summary. The report from the first call is the input of the second call.
+
+| Without a parser | With `StrOutputParser` |
+|---|---|
+| Two `invoke()` calls, and `.text` is taken out by hand each time | One chain, one `invoke()` call |
+
+```python
+chain = report_template | model | parser | summary_template | model | parser
+```
+
+### Parser 2: `JsonOutputParser`
+Returns a dictionary or a list. Its instruction is only one line: "Return a JSON object." The model chooses the keys, so the structure can change from run to run. The **schema is not enforced**.
+
+### Parser 3: `StructuredOutputParser`
+The keys are fixed with a list of `ResponseSchema` items. A missing key raises an error. The **values are not checked**: `"age": "twenty"` is accepted.
+
+### Parser 4: `PydanticOutputParser`
+The format is a Pydantic class. Keys, types and limits are all checked, and the result is an object: `person.age`.
+
+```python
+class Person(BaseModel):
+    name: str = Field(description="Name of the person")
+    age: int = Field(gt=18, description="Age of the person")
+    city: str = Field(description="Name of the city the person belongs to")
+
+parser = PydanticOutputParser(pydantic_object=Person)
+```
+
+### Comparison
+Result of `6_compare_parsers.py`, where all three JSON parsers receive the same answers:
+
+| Answer from the model | Json | Structured | Pydantic |
+|---|---|---|---|
+| Correct JSON | Accepted | Accepted | Accepted |
+| JSON inside a code block | Accepted | Accepted | Accepted |
+| Age as text: `"25"` | Accepted, stays text | Accepted, stays text | Accepted, **converted to 25** |
+| City missing | Accepted | **Stopped** | **Stopped** |
+| Age is `"twenty"` | Accepted | Accepted | **Stopped** |
+| Age 12 (limit is above 18) | Accepted | Accepted | **Stopped** |
+| No JSON at all | **Stopped** | **Stopped** | **Stopped** |
+
+### Which one to use
+| Need | Choice |
+|---|---|
+| Plain text, or joining steps in a chain | `StrOutputParser` |
+| Quick JSON, structure not important | `JsonOutputParser` |
+| Fixed structure | `PydanticOutputParser` (`StructuredOutputParser` is the older option) |
+| Fixed structure and checked values | `PydanticOutputParser` |
+
+### Output parser or `with_structured_output()`?
+| Point | `with_structured_output()` (Video 5) | `PydanticOutputParser` (Video 6) |
+|---|---|---|
+| How the format reaches the model | Through the model's own JSON or tool feature | As text inside the prompt |
+| Works with | Models that support the feature | Any model |
+| Prompt length | Not changed | Longer, because the schema is added |
+
+With Gemini, `with_structured_output()` is usually the more reliable choice. A parser is the choice for models without this feature. The same Pydantic class works in both.
+
+### When the answer is wrong
+A parser does not repair a wrong answer. It stops it, so wrong data does not reach the rest of the program. The program can then ask the model again, as in `7_local_ollama.py`.
+
+### Changes from the video (LangChain 0.3 → 1.x)
+- `StructuredOutputParser` moved to the separate package `langchain-classic`. The other three parsers are in `langchain_core.output_parsers`.
+- The Hugging Face API model is replaced by Gemini and a local Ollama model.
+- The video prompt has `/n` instead of `\n`, so the characters are sent as normal text.
+
 ### Link to the week 2 task
-`prompt_library.py` needs JSON output. The Pydantic class from `4_with_pydantic.py` is the part to reuse: the same class also works with the output parsers of Video 6.
+The task needs prompt templates connected to output-parser classes with JSON output. `5_pydantic_output_parser.py` already has this pattern (`template | model | parser`), so it is the base for `prompt_library.py`.
